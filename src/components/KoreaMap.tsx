@@ -3,7 +3,7 @@ import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 're
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { Place } from '../data'
-export type Memory = { id: number; place_name: string; address: string; visit_date: string; note: string; emotion: string; image_url: string; lat: number; lng: number }
+export type Memory = { id: number; place_name: string; address: string; visit_date: string; note: string; emotion: string; image_url: string; lat: number; lng: number; memory_title?: string; place_category?: string; companion?: string; rating?: number; is_private?: boolean | number }
 type PinKind = 'memory' | 'festival' | 'food' | 'place'
 const icon = (kind: PinKind) => {
   const labels: Record<PinKind, string> = { memory: '최근 기록', festival: '축제', food: '맛집', place: '관광지' }

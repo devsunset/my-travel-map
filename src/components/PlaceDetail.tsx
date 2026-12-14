@@ -26,15 +26,19 @@ export default function PlaceDetail({ place, onClose, onRecord, onFavorite, favo
   const [message, setMessage] = useState('')
   useEffect(() => {
     if (!place) return
-    setDetail(null); setMessage('상세 정보를 불러오는 중이에요.')
+    setDetail(null)
+    if (!place.id.startsWith('tour-')) { setMessage(''); return }
+    setMessage('상세 정보를 불러오는 중이에요.')
+    let active = true
     const contentId = place.id.replace(/^tour-/, '')
     api(`tour/details?content_id=${encodeURIComponent(contentId)}`)
       .then(async (response) => {
         const data = await response.json()
         if (!response.ok) throw new Error(data.detail || '상세 정보를 불러오지 못했어요.')
-        setDetail(data); setMessage('')
+        if (active) { setDetail(data); setMessage('') }
       })
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : '상세 정보를 불러오지 못했어요.'))
+      .catch((error: unknown) => { if (active) setMessage(error instanceof Error ? error.message : '상세 정보를 불러오지 못했어요.') })
+    return () => { active = false }
   }, [place])
   if (!place) return null
   const info = detail || { title: place.title, address: place.address || '정보 없음', phone: '정보 없음', overview: place.description || '정보 없음', homepage: '', use_time: '정보 없음', rest_date: '정보 없음', fee: '정보 없음', parking: '정보 없음', image_url: '' }

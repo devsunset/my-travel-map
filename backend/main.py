@@ -7,10 +7,11 @@ import urllib.parse
 import urllib.request
 import json
 import time
+from pathlib import Path
 from datetime import datetime, date
 from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel
-DB_PATH = '/workspace/data/app.db'
+DB_PATH = os.getenv('APP_DB_PATH', '').strip() or str(Path(__file__).resolve().parent.parent / 'data' / 'app.db')
 def env_value(*names: str) -> str:
     for name in names:
         value = os.getenv(name, '').strip()
@@ -33,7 +34,7 @@ CITY_TOUR_API_KEY = os.getenv('CITY_TOUR_API_KEY', '').strip()
 CITY_TOUR_API_URL = os.getenv('CITY_TOUR_API_URL', '').strip()
 _cache: dict[str, tuple[float, object]] = {}
 def get_db():
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
@@ -348,7 +349,11 @@ def city_tour_restaurants(limit:int=Query(default=6,ge=1,le=20),offset:int=Query
             rows = conn.execute('''SELECT id,title,description,spatial,dataStdDt,dataOfferInst,rstrNm,rstrBhfNm,rstrClNm,rstrRoadAddr,rstrLatPos,rstrLotPos,rstrInfoStdDt FROM dfp_409a8935 ORDER BY id LIMIT ? OFFSET ?''', (limit,offset)).fetchall()
     return {'items':[dict(row) for row in rows], 'total':total, 'is_example':True}
 @app.get('/api/tour/search')
-def search_tour(keyword:str=Query(min_length=1,max_length=100),kind:str='all'): return cached(f'tour:{keyword}:{kind}', lambda: normalize_tour(tour_request('searchKeyword2',{'keyword':keyword.strip(),'numOfRows':30,'pageNo':1})))
+def search_tour(keyword:str=Query(min_length=1,max_length=100),kind:str=Query(default='place',pattern='^(place|festival|all)$')):
+    category='축제' if kind=='festival' else '관광지'
+    params={'keyword':keyword.strip(),'numOfRows':30,'pageNo':1}
+    if kind=='festival': params['contentTypeId']='15'
+    return cached(f'tour:{keyword}:{kind}',lambda:normalize_tour(tour_request('searchKeyword2',params),category))
 @app.get('/api/tour/festivals')
 def festivals(): return cached('festivals', lambda:normalize_tour(tour_request('searchFestival2', {'eventStartDate':date.today().strftime('%Y%m%d'),'numOfRows':50,'pageNo':1}),'축제'), 900)
 @app.get('/api/tour/details')
@@ -428,7 +433,9 @@ def update_memory(memory_id:int,item:MemoryIn,x_user_id:str|None=Header(default=
 @app.delete('/api/memories/{memory_id}')
 def delete_memory(memory_id:int,x_user_id:str|None=Header(default=None)):
     with get_db() as conn:
-        if not conn.execute('DELETE FROM memories WHERE id=? AND user_id=?',(memory_id,current_user(x_user_id))).rowcount: raise HTTPException(status_code=404,detail='기록을 찾을 수 없어요.')
+        user=current_user(x_user_id)
+        if not conn.execute('DELETE FROM memories WHERE id=? AND user_id=?',(memory_id,user)).rowcount: raise HTTPException(status_code=404,detail='기록을 찾을 수 없어요.')
+        conn.execute('DELETE FROM trip_memories WHERE memory_id=?',(memory_id,))
     return {'ok':True}
 @app.get('/api/favorites')
 def list_favorites(x_user_id:str|None=Header(default=None)):

@@ -5,7 +5,8 @@
 ## 기술 구성
 
 - **프런트엔드**: React 18, TypeScript, Vite, React Leaflet, Recharts
-- **백엔드**: FastAPI, SQLite (WAL 모드, `busy_timeout=5000`, `foreign_keys=ON`)
+- **프로덕션 백엔드**: Cloudflare Pages Functions + Cloudflare D1 (`functions/api/**`, `wrangler.toml`)
+- **로컬 개발 백엔드**: FastAPI, SQLite (WAL 모드, `busy_timeout=5000`, `foreign_keys=ON`)
 - **지도 타일**: OpenStreetMap HOT
 - **행정구역 경계**: `public/data/korea-provinces.geojson`
 - **파비콘**: `public/favicon.svg` (`index.html`에 연결)
@@ -85,6 +86,51 @@ npm run build
 ```bash
 npm run build
 ```
+
+### Cloudflare Pages + D1 (무료 호스팅, 현재 배포 URL: https://my-travel-map-7bd.pages.dev)
+
+프런트엔드 정적 파일(`dist/`)과 `/api/*` 백엔드(`functions/api/[[route]].js`)를 Cloudflare Pages 프로젝트 하나로 함께 배포하고, 데이터는 Cloudflare D1 데이터베이스 `my-travel-map-db`(바인딩 `DB`)에 저장합니다.
+
+| 구성 파일 | 역할 |
+| --- | --- |
+| `functions/api/[[route]].js` | `/api/*` 전체 라우터 — `backend/main.py`의 모든 엔드포인트를 같은 경로·요청/응답 스펙·에러 코드·메시지로 이식 |
+| `functions/api/_lib/http.js` | JSON 응답, FastAPI 형식 오류(`{"detail": ...}`) 헬퍼 |
+| `functions/api/_lib/validate.js` | pydantic 모델·입력 검증 규칙(`validate_memory`, `validate_favorite`, `validate_trip` 등) |
+| `functions/api/_lib/auth.js` | PBKDF2-HMAC-SHA256 비밀번호 해시, 세션 토큰, 로그인 실패 잠금 |
+| `functions/api/_lib/places.js` | OpenStreetMap Nominatim 주소 검색·역지오코딩 (5분 캐시, 초당 1회 이하) |
+| `db/migrations/0001_init.sql` | `users`, `auth_sessions`, `memories`, `favorites`, `user_settings`, `trips`, `trip_memories` 스키마 (SQLite 스키마와 동일) |
+| `db/migrations/0002_login_attempts.sql` | 로그인 실패 잠금 상태 테이블(아래 차이점 참고) |
+| `wrangler.toml` | Pages 프로젝트 이름, 빌드 출력 폴더(`dist`), D1 바인딩(`DB`) |
+
+최초 1회 준비(이미 생성·적용되어 있음):
+
+```bash
+npx wrangler d1 create my-travel-map-db                 # 결과의 database_id를 wrangler.toml에 기입
+npx wrangler pages project create my-travel-map --production-branch main
+npm run db:migrate                                      # wrangler d1 migrations apply my-travel-map-db --remote
+```
+
+코드 수정 후 배포:
+
+```bash
+npx tsc --noEmit && npm run build
+npx wrangler pages deploy dist --project-name my-travel-map --branch main
+```
+
+- 로컬에서 Pages Functions까지 그대로 시험하려면: `npx wrangler d1 migrations apply my-travel-map-db --local` 후 `npx wrangler pages dev` (wrangler.toml의 `dist`와 `DB` 바인딩을 읽음). 프런트엔드만 `npm run dev`로 돌리면 기존처럼 Vite 프록시가 `backend/main.py`(127.0.0.1:8000)로 `/api`를 넘깁니다.
+- 인증 토큰은 Wrangler 로그인 또는 환경 변수 `CLOUDFLARE_API_TOKEN`(+ `CLOUDFLARE_ACCOUNT_ID`)으로 처리합니다. 서버 시크릿은 따로 필요하지 않습니다 — 세션 토큰은 FastAPI와 같이 추측 불가능한 랜덤 값(48바이트 base64url)을 `auth_sessions` 테이블에 저장하는 방식이라 서명 키(`AUTH_SECRET`)를 쓰지 않습니다.
+- 로그인 보호 설정을 바꾸려면 `wrangler.toml`의 `[vars]`에 `LOGIN_MAX_FAILURES`, `LOGIN_LOCK_SECONDS`, `LOGIN_FAILURE_WINDOW`를 추가합니다(기본 5회 / 60초 / 300초, FastAPI와 동일).
+
+#### FastAPI(`backend/main.py`) 이식 시 달라진 내부 구현
+
+API 경로·상태 코드·응답 형식·한국어 오류 메시지는 모두 같고, Cloudflare 런타임 제약 때문에 내부 구현만 다음처럼 다릅니다(데이터베이스가 D1로 분리되어 기존 SQLite 해시와의 호환 문제는 없습니다).
+
+- **비밀번호 해시 반복 횟수**: PBKDF2-HMAC-SHA256(16바이트 hex 솔트, 32바이트 해시)은 같지만, Cloudflare Workers Web Crypto가 PBKDF2 반복 횟수를 100,000회까지만 지원해(초과 시 `NotSupportedError`) Pages Functions는 100,000회를 사용합니다. 로컬 FastAPI는 210,000회였습니다.
+- **로그인 실패 잠금 저장소**: FastAPI는 프로세스 메모리(`_login_attempts`)에 기억하지만 Pages Functions는 요청이 여러 isolate로 분산될 수 있어 D1의 `login_attempts` 테이블에 저장합니다.
+- **D1 제약**: `PRAGMA journal_mode` 조회가 D1에서 `SQLITE_AUTH`로 막혀 있어 `GET /api/qa/status`의 `journal_mode`는 `wal`로 응답합니다. D1은 `last_row_id`/`changes` 메타데이터로 삽입·수정 결과를 확인하고, `LIMIT 100` 바인딩 파라미터 제한을 피하려고 추억 ID 목록 조회는 80개씩 나눠 실행합니다.
+- **주소 검색 캐시·속도 제한**: isolate 메모리 안에서만 유지되므로 인스턴스마다 비어 있을 수 있습니다(로직·헤더·응답은 동일).
+
+### 자체 서버(FastAPI) 배포
 
 배포 서버는 `dist/` 정적 파일을 제공하고 `/api` 경로를 FastAPI 서버로 역방향 프록시해야 합니다. SPA 경로는 `index.html`로 연결하고 `public/data/korea-provinces.geojson`도 `/data/korea-provinces.geojson` 경로로 제공합니다. SQLite 데이터베이스 파일은 영속 저장하고 백엔드 프로세스에 쓰기 권한을 부여합니다.
 

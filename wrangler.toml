@@ -1,0 +1,16 @@
+name = "my-travel-map"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "dist"
+
+# Cloudflare D1 — backend/main.py 의 SQLite 스키마를 그대로 옮긴 데이터베이스
+[[d1_databases]]
+binding = "DB"
+database_name = "my-travel-map-db"
+database_id = "6517150f-d0ca-43a8-8c5b-526d0e99a1e0"
+migrations_dir = "db/migrations"
+
+# 로그인 보호(선택 설정값, 기본값은 backend/main.py 와 동일)
+# [vars]
+# LOGIN_MAX_FAILURES = "5"
+# LOGIN_LOCK_SECONDS = "60"
+# LOGIN_FAILURE_WINDOW = "300"

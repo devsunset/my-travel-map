@@ -87,7 +87,7 @@ npm run build
 npm run build
 ```
 
-### Cloudflare Pages + D1 (무료 호스팅, 현재 배포 URL: https://my-travel-map-7bd.pages.dev)
+### Cloudflare Pages + D1 (무료 호스팅, 현재 배포 URL: https://my-travel-map-korea.pages.dev)
 
 프런트엔드 정적 파일(`dist/`)과 `/api/*` 백엔드(`functions/api/[[route]].js`)를 Cloudflare Pages 프로젝트 하나로 함께 배포하고, 데이터는 Cloudflare D1 데이터베이스 `my-travel-map-db`(바인딩 `DB`)에 저장합니다.
 
@@ -106,7 +106,7 @@ npm run build
 
 ```bash
 npx wrangler d1 create my-travel-map-db                 # 결과의 database_id를 wrangler.toml에 기입
-npx wrangler pages project create my-travel-map --production-branch main
+npx wrangler pages project create my-travel-map-korea --production-branch main
 npm run db:migrate                                      # wrangler d1 migrations apply my-travel-map-db --remote
 ```
 
@@ -114,7 +114,7 @@ npm run db:migrate                                      # wrangler d1 migrations
 
 ```bash
 npx tsc --noEmit && npm run build
-npx wrangler pages deploy dist --project-name my-travel-map --branch main
+npx wrangler pages deploy dist --project-name my-travel-map-korea --branch main
 ```
 
 - 로컬에서 Pages Functions까지 그대로 시험하려면: `npx wrangler d1 migrations apply my-travel-map-db --local` 후 `npx wrangler pages dev` (wrangler.toml의 `dist`와 `DB` 바인딩을 읽음). 프런트엔드만 `npm run dev`로 돌리면 기존처럼 Vite 프록시가 `backend/main.py`(127.0.0.1:8000)로 `/api`를 넘깁니다.

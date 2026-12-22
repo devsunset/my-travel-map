@@ -144,3 +144,13 @@ img{max-width:100%}
 .memory-sheet select:focus{border-color:#b8a085;box-shadow:0 0 0 4px #f6ebdf;outline:0}
 .popup-action{margin-top:8px;width:100%;border:0;border-radius:8px;background:var(--color-primary);color:#fff;padding:7px 10px;font-size:12px;font-weight:800}
 .popup-action:hover{background:var(--color-primary-dark)}
+
+/* 나의 여행 지도 카드: 제목 행 오른쪽에 딥 포레스트 그린 '기록 추가' 버튼, 지도와 15px 간격 */
+.map-toolbar{display:block;margin-bottom:15px}
+.map-toolbar-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.map-toolbar-head>div{min-width:0}
+.map-toolbar-desc{margin:0}
+.map-toolbar .map-add-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex-shrink:0;white-space:nowrap;height:38px;padding:0 17px;border:0;border-radius:999px;background:#284038;color:#fff;font-size:13px;font-weight:800;line-height:1;box-shadow:0 6px 14px rgba(40,64,56,.18);transition:background .15s ease,transform .15s ease,box-shadow .15s ease}
+.map-toolbar .map-add-button:hover{background:#1e312b;box-shadow:0 8px 18px rgba(30,49,43,.24);transform:translateY(-1px)}
+.map-toolbar .map-add-button span{margin-left:0;font-size:15px;line-height:1}
+@media(max-width:640px){.map-toolbar{display:block;margin-bottom:14px}.map-toolbar .map-add-button{height:36px;padding:0 15px}}
